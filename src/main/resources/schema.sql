@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS context_model (id VARCHAR(36) PRIMARY KEY, document CLOB NOT NULL);
