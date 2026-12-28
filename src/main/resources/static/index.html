@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DomainCraft</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17263a;--line:#c5ced9;--agg:#f4c95d;--vo:#8fd0a5;--ev:#f29e6d}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1000px;padding:24px 16px;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1{margin:0;font:700 34px Georgia,serif}
+h2{margin:0 0 8px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;margin:14px 0}
+section{background:var(--card);border:1px solid var(--line);border-top:8px solid var(--ink);padding:14px}
+.agg{border-top-color:var(--agg)}.vo{border-top-color:var(--vo)}.ev{border-top-color:var(--ev)}
+label{display:block;margin-top:8px}
+input,select,textarea{width:100%;padding:7px;border:1px solid var(--line);font:inherit}
+button{margin:10px 8px 0 0;padding:8px 16px;border:0;background:var(--ink);color:#fff;font:inherit;cursor:pointer}
+pre{overflow:auto;background:var(--ink);color:#e8eef6;padding:12px}
+#msg{min-height:24px;font-weight:600;white-space:pre-line}
+</style>
+</head>
+<body>
+<h1>DomainCraft</h1>
+<p>Décrivez votre modèle, vérifiez les règles DDD, puis générez le code Java.</p>
+
+<section>
+  <h2>Modèle</h2>
+  <label>Ouvrir un modèle <select id="models"></select></label>
+  <label>Nouveau : nom <input id="mName" placeholder="Library"></label>
+  <label>Package Java <input id="mPkg" placeholder="com.example.library"></label>
+  <button id="create">Créer le modèle</button>
+  <p id="summary"></p>
+</section>
+<p id="msg" role="status"></p>
+
+<p>Un champ par ligne, au format <code>nom:type</code>. Types : STRING, INTEGER, LONG, BOOLEAN, DECIMAL, DATE, INSTANT, UUID, <code>vo:Money</code>, <code>id:Book</code> (autre agrégat), <code>list:vo:Money</code>.</p>
+<div class="grid">
+  <section class="agg">
+    <h2>Agrégat ou entité</h2>
+    <label>Nom <input id="eName" placeholder="Book"></label>
+    <label>Identité <input id="eId" value="id:UUID"></label>
+    <label>Champs <textarea id="eFields" rows="3" placeholder="title:STRING"></textarea></label>
+    <label>Entité enfant de (vide = nouvel agrégat) <input id="eParent"></label>
+    <button id="addEntity">Ajouter l’entité</button>
+    <label>Invariant <input id="inv" placeholder="Un livre a toujours un titre"></label>
+    <label>De l’agrégat <input id="invAgg" placeholder="Book"></label>
+    <button id="addInv">Ajouter l’invariant</button>
+  </section>
+  <section class="vo">
+    <h2>Objet valeur</h2>
+    <label>Nom <input id="vName" placeholder="Isbn"></label>
+    <label>Champs <textarea id="vFields" rows="3" placeholder="value:STRING"></textarea></label>
+    <button id="addVo">Ajouter l’objet valeur</button>
+  </section>
+  <section class="ev">
+    <h2>Événement de domaine</h2>
+    <label>Nom (au passé) <input id="dName" placeholder="BookAdded"></label>
+    <label>Émis par l’agrégat <input id="dAgg" placeholder="Book"></label>
+    <label>Champs <textarea id="dFields" rows="3" placeholder="bookId:id:Book"></textarea></label>
+    <button id="addEvent">Ajouter l’événement</button>
+  </section>
+</div>
+<button id="validate">Valider le modèle</button><button id="generate">Générer le code</button>
+<div id="files"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const val = id => $(id).value.trim();
+let current = "";
+
+async function api(path = "", body, method) {
+  const res = await fetch("/api/models" + path, {
+    method: method || (body ? "POST" : "GET"),
+    headers: body ? {"Content-Type": "application/json"} : {},
+    body: body && JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || data.error || "Erreur " + res.status);
+  return data;
+}
+function field(line) {
+  const i = line.indexOf(":");
+  if (i < 0) throw new Error("Écrivez chaque champ au format nom:type (reçu : " + line + ")");
+  return {name: line.slice(0, i).trim(), type: line.slice(i + 1).trim()};
+}
+const fields = id => val(id).split("\n").filter(l => l.trim()).map(field);
+const need = () => { if (!current) throw new Error("Créez ou ouvrez d’abord un modèle."); return "/" + current; };
+
+async function refresh() {
+  const all = await api();
+  $("models").replaceChildren(new Option("Choisir…", ""), ...all.map(m => new Option(m.name, m.id)));
+  $("models").value = current;
+  const m = all.find(x => x.id === current);
+  $("summary").textContent = m ? `Statut : ${m.status}. Agrégats : ${m.aggregates.join(", ") || "aucun"}. Objets valeur : ${m.valueObjects.join(", ") || "aucun"}. Événements : ${m.events.join(", ") || "aucun"}.` : "";
+}
+function on(id, action) {
+  $(id).onclick = async () => {
+    $("msg").textContent = "";
+    $("files").replaceChildren();
+    try { $("msg").textContent = await action(); }
+    catch (e) { $("msg").textContent = e.message; }
+    await refresh();
+  };
+}
+on("create", async () => { current = (await api("", {name: val("mName"), basePackage: val("mPkg")})).id; return "Modèle créé."; });
+on("addEntity", async () => {
+  const parent = val("eParent");
+  const path = parent ? `/aggregates/${encodeURIComponent(parent)}/entities` : "/aggregates";
+  await api(need() + path, {name: val("eName"), identity: field(val("eId")), fields: fields("eFields")});
+  return "Entité ajoutée.";
+});
+on("addInv", async () => { await api(need() + `/aggregates/${encodeURIComponent(val("invAgg"))}/invariants`, {description: val("inv")}); return "Invariant ajouté."; });
+on("addVo", async () => { await api(need() + "/value-objects", {name: val("vName"), fields: fields("vFields")}); return "Objet valeur ajouté."; });
+on("addEvent", async () => { await api(need() + "/events", {name: val("dName"), emittedBy: val("dAgg"), fields: fields("dFields")}); return "Événement ajouté."; });
+on("validate", async () => {
+  const report = await api(need() + "/validate", null, "POST");
+  return report.violations.length ? report.violations.map(v => `${v.element} : ${v.message}`).join("\n") : "Aucun problème trouvé.";
+});
+on("generate", async () => {
+  const files = await api(need() + "/generate", null, "POST");
+  for (const f of files) {
+    const h = document.createElement("h2"), pre = document.createElement("pre");
+    h.textContent = f.path; pre.textContent = f.content;
+    $("files").append(h, pre);
+  }
+  return files.length + " fichiers générés.";
+});
+$("models").onchange = () => { current = $("models").value; refresh(); };
+refresh();
+</script>
+</body>
+</html>
