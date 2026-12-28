@@ -95,16 +95,16 @@ Architecture en couches / hexagonale : **le domaine ne dépend d'aucun framework
 
 ```
 domain/            <- FAIT : modèle, événements, services de domaine, port ContextModelRepository
-application/       <- à faire : cas d'usage (CreateModel, AddAggregate, Validate, Generate), publication des événements
-infrastructure/    <- à faire : adaptateur JPA/PostgreSQL (+ Flyway), publication Spring Events
-interfaces/rest/   <- à faire : API REST (Spring Boot)
+application/       <- FAIT : cas d'usage, journal des événements (Spring Events)
+infrastructure/    <- FAIT : adaptateur JDBC, base H2 (fichier), un document JSON par agrégat
+interfaces/rest/   <- FAIT : API REST (Spring Boot), gestion des erreurs, page web
 ```
 
 ## Feuille de route
 
 1. **Domaine** (fait) : modèle, règles, génération, 42 tests unitaires.
-2. **Application + REST + persistance** : Spring Boot, PostgreSQL, Flyway, contrôleurs, gestion des erreurs.
-3. **Événements** : publier les événements du modèle (Spring Events), journal d'audit.
+2. **Application + REST + persistance** (fait) : Spring Boot, H2, contrôleurs, gestion des erreurs.
+3. **Événements** (fait) : publication par Spring Events, journalisation.
 4. **Plus tard, si le temps le permet** : Outbox + Kafka, petit front, import d'un export Event Storming.
 
 ## Lancer les tests
@@ -114,6 +114,13 @@ Prérequis : JDK 21 (pas seulement un JRE : un test compile du code Java) et Mav
 ```bash
 mvn test
 ```
+
+## Lancer l’application
+
+Exécuter `DomainCraftApplication`, puis ouvrir :
+
+- http://localhost:8080 : la page web (saisir le modèle, le valider, générer le code) ;
+- http://localhost:8080/swagger-ui.html : l’API REST.
 
 ## Références
 
